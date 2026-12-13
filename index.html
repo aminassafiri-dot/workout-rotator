@@ -90,6 +90,13 @@ label{display:block;margin-top:14px;font-size:13px;color:var(--sub)}
 .bars.hs div.sel em{color:var(--text);font-weight:700}
 .tod{cursor:pointer}
 .todwrap.hs .tod:not(.sel){opacity:.4}
+
+/* Scrollable workout history beneath the statistics charts */
+.statslog{max-height:320px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.statslogrow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;border-bottom:1px solid var(--line);font-size:13px}
+.statslogrow:last-child{border-bottom:0}
+.statslogrow .when{white-space:nowrap;color:var(--sub);font-size:12px;text-align:right}
+.statslogrow .workout{min-width:0;overflow-wrap:anywhere;font-weight:600}
 .fltbar{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:36px;margin-top:6px;font-size:12px;color:var(--sub)}
 .fltbar b{color:var(--text)}
 .bars em{font-style:normal;height:13px;line-height:13px}
@@ -166,7 +173,7 @@ button.tile{cursor:pointer}
 })();
 
 const KEY = 'workout-rotation-v1';
-const VERSION = 2;
+const VERSION = 3;
 
 /* ---------- flat icons (inline SVG) ---------- */
 const ICONS = {
@@ -657,6 +664,20 @@ function viewStats() {
     ? `<span>Filtered: <b>${parts.join(' · ')}</b></span><button class="btn sec small" onclick="clearFlt()">Clear</button>`
     : `<span style="width:100%;text-align:center">Tap a bar to filter the other graphs</span>`;
 
+  /* Full workout history, newest first. Chart filters also apply to the log. */
+  const history = S.log.filter(e =>
+    (flt.week === null || weekStart(e.date) === flt.week) &&
+    (flt.dow === null || dowIdx(e.date) === flt.dow) &&
+    (flt.tod === null || (e.at && todIdx(e.at) === flt.tod))
+  ).slice().sort((a,b) => (b.at || b.date || '').localeCompare(a.at || a.date || ''));
+  const historyHtml = history.length ? history.map(e => {
+    const d = e.at ? new Date(e.at) : null;
+    const valid = d && !isNaN(d.getTime());
+    const date = valid ? d.toLocaleDateString('en-AU', {day:'numeric',month:'short',year:'numeric'}) : (e.date || 'Unknown date');
+    const time = valid ? d.toLocaleTimeString('en-AU', {hour:'numeric',minute:'2-digit'}) : 'Time not recorded';
+    return `<div class="statslogrow"><span class="workout">${esc(e.name || 'Workout')}</span><span class="when">${esc(date)}<br>${esc(time)}</span></div>`;
+  }).join('') : '<div class="note" style="padding:16px;text-align:center">No logged workouts match these filters.</div>';
+
   return `<h2>Workouts per week</h2>
     <div class="card">${chart}</div>
     <h2>Workouts by day</h2>
@@ -664,7 +685,9 @@ function viewStats() {
     <h2>Time of day</h2>
     <div class="card" style="padding:10px 14px">${tod}</div>
     <div class="fltbar">${bar}</div>
-    <div class="note" style="text-align:center;font-size:12px">All stats cover the last 20 weeks.</div>`;
+    <div class="note" style="text-align:center;font-size:12px">All stats cover the last 20 weeks.</div>
+    <h2>Workout log <small style="font-weight:400;color:var(--sub)">(${history.length})</small></h2>
+    <div class="card" style="padding:0"><div class="statslog">${historyHtml}</div></div>`;
 }
 
 function viewBackup() {
