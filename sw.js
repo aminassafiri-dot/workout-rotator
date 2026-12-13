@@ -1,6 +1,6 @@
 /* Workout Rotator service worker: cache everything on first load, then work offline.
    Change VERSION whenever you upload a new index.html so installed copies refresh. */
-const VERSION = 'v31';
+const VERSION = 'v32';
 const CACHE = 'workout-rotator-' + VERSION;
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
 
