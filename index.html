@@ -93,7 +93,7 @@ label{display:block;margin-top:14px;font-size:13px;color:var(--sub)}
 
 /* Scrollable workout history beneath the statistics charts */
 .statslog{max-height:320px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
-.statslogrow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;border-bottom:1px solid var(--line);font-size:13px}
+.statslogrow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:7px 12px;border-bottom:1px solid var(--line);font-size:13px}
 .statslogrow:last-child{border-bottom:0}
 .statslogrow .when{white-space:nowrap;color:var(--sub);font-size:12px;text-align:right}
 .statslogrow .workout{min-width:0;overflow-wrap:anywhere;font-weight:600}
@@ -173,7 +173,7 @@ button.tile{cursor:pointer}
 })();
 
 const KEY = 'workout-rotation-v1';
-const VERSION = 4;
+const VERSION = 5;
 
 /* ---------- flat icons (inline SVG) ---------- */
 const ICONS = {
@@ -678,7 +678,7 @@ function viewStats() {
     const valid = d && !isNaN(d.getTime());
     const date = valid ? `${d.getDate()}/${d.getMonth()+1}/${d.getFullYear()}` : (e.date || 'Unknown date');
     const time = valid ? `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}` : 'Time not recorded';
-    return `<div class="statslogrow"><span class="workout">${esc(e.name || 'Workout')}</span><span class="when">${esc(date)}<br>${esc(time)}</span></div>`;
+    return `<div class="statslogrow"><span class="workout">${esc(e.name || 'Workout')}</span><span class="when">${esc(date)} ${esc(time)}</span></div>`;
   }).join('') : '<div class="note" style="padding:16px;text-align:center">No logged workouts match these filters.</div>';
 
   return `<h2>Workouts per week</h2>
