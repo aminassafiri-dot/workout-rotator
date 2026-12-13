@@ -150,6 +150,7 @@ button.tile{cursor:pointer}
 .sw.sel{box-shadow:0 0 0 3px var(--accent)}
 .empty{color:var(--sub);text-align:center;padding:30px 0}
 .note{color:var(--sub);font-size:13px}
+.ghlabel{display:block;font-size:13px;margin:10px 0}.ghlabel input{display:block;width:100%;padding:10px;margin-top:4px;border:1px solid #cbd5e1;border-radius:8px;font-size:14px}.ghcheck{display:flex;align-items:center;gap:8px;font-size:13px;margin:12px 0}.ghactions{display:flex;flex-wrap:wrap;gap:8px}.ghactions .btn{flex:1;min-width:95px}
 </style>
 </head>
 <body>
@@ -173,7 +174,7 @@ button.tile{cursor:pointer}
 })();
 
 const KEY = 'workout-rotation-v1';
-const VERSION = 5;
+const VERSION = 6;
 
 /* ---------- flat icons (inline SVG) ---------- */
 const ICONS = {
@@ -337,7 +338,87 @@ function load() {
   return seed();
 }
 let S = load();
-const save = () => store.set(KEY, JSON.stringify(S));
+const save = () => { store.set(KEY, JSON.stringify(S)); scheduleGithubBackup(); };
+
+
+/* GitHub automatic backup, following Quran Reader's debounced upload approach. */
+const GH_KEY = 'workout-rotation:github-config';
+const GH_LAST = 'workout-rotation:github-last';
+const GH_FILE = 'workout-back.json';
+let ghConfig = (() => { try { return JSON.parse(store.get(GH_KEY)) || {}; } catch (_) { return {}; } })();
+let ghTimer = null, ghBusy = false, ghPending = false;
+const ghEl = id => document.getElementById(id);
+function ghStatus(message) { const el=ghEl('ghStatus'); if(el) el.textContent=message; }
+function ghLastText() { const last=store.get(GH_LAST); return last ? new Date(last).toLocaleString() : 'Never'; }
+function scheduleGithubBackup() {
+  if (!ghConfig.auto || !ghConfig.token) return;
+  ghPending = true;
+  clearTimeout(ghTimer);
+  ghTimer = setTimeout(() => githubBackup().catch(() => {}), 12000);
+}
+function ghDetails() {
+  const {owner,repo,token} = ghConfig;
+  if (!/^[a-zA-Z0-9-]{1,39}$/.test(owner||'') || !/^[a-zA-Z0-9._-]{1,100}$/.test(repo||'') || !token)
+    throw Error('Enter a valid owner, repository and token, then save settings.');
+  return {url:'https://api.github.com/repos/'+encodeURIComponent(owner)+'/'+encodeURIComponent(repo)+'/contents/'+GH_FILE,token};
+}
+function ghEncode(text) { const bytes=new TextEncoder().encode(text); let bin=''; for(const b of bytes) bin+=String.fromCharCode(b); return btoa(bin); }
+function ghDecode(text) { const bin=atob(text.replace(/\s/g,'')); return new TextDecoder().decode(Uint8Array.from(bin,c=>c.charCodeAt(0))); }
+async function ghRequest(method,url,token,body) {
+  const res=await fetch(url,{method,cache:'no-store',headers:{'Accept':'application/vnd.github+json','Authorization':'Bearer '+token,'X-GitHub-Api-Version':'2022-11-28',...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
+  if(res.status===404 && method==='GET') return {missing:true};
+  const data=await res.json().catch(()=>({}));
+  if(!res.ok) throw Error('GitHub '+res.status+': '+(data.message||'Request failed'));
+  return data;
+}
+async function githubBackup() {
+  if(ghBusy) { ghPending=true; return; }
+  ghBusy=true; ghPending=false; clearTimeout(ghTimer); ghStatus('Backing up…');
+  try {
+    const {url,token}=ghDetails();
+    const snapshot=JSON.stringify({format:'workout-rotator-backup',version:1,exportedAt:new Date().toISOString(),data:S},null,2);
+    const existing=await ghRequest('GET',url,token);
+    const body={message:'Workout Rotator automatic backup',content:ghEncode(snapshot),...(!existing.missing?{sha:existing.sha}:{})};
+    await ghRequest('PUT',url,token,body);
+    const now=new Date().toISOString(); store.set(GH_LAST,now);
+    ghStatus('Backup successful: '+new Date(now).toLocaleString());
+    const label=ghEl('ghLast'); if(label) label.textContent='Last backup: '+ghLastText();
+  } catch(e) { ghStatus('Backup failed: '+e.message); throw e; }
+  finally { ghBusy=false; if(ghPending && ghConfig.auto) scheduleGithubBackup(); }
+}
+function ghSaveSettings() {
+  ghConfig={owner:ghEl('ghOwner').value.trim(),repo:ghEl('ghRepo').value.trim(),token:ghEl('ghToken').value.trim(),auto:ghEl('ghAuto').checked};
+  store.set(GH_KEY,JSON.stringify(ghConfig)); ghStatus('Settings saved on this device.');
+  if(ghConfig.auto) scheduleGithubBackup(); else clearTimeout(ghTimer);
+}
+async function githubRestore() {
+  try {
+    const {url,token}=ghDetails(); ghStatus('Fetching backup…');
+    const file=await ghRequest('GET',url,token);
+    if(file.missing) throw Error(GH_FILE+' not found.');
+    const payload=JSON.parse(ghDecode(file.content));
+    if(payload.format!=='workout-rotator-backup' || payload.version!==1 || !payload.data || !Array.isArray(payload.data.programs) || !Array.isArray(payload.data.log)) throw Error('Invalid workout backup.');
+    ask('Restore '+payload.data.programs.length+' programs and '+payload.data.log.length+' workouts from GitHub? This replaces all local workout data.', 'Restore', () => {
+      clearTimeout(ghTimer);
+      S=normalize(payload.data); store.set(KEY,JSON.stringify(S));
+      tab='home'; render(); toast('GitHub restore complete.');
+    });
+  } catch(e) { ghStatus('Restore failed: '+e.message); }
+}
+function githubPanel() {
+  return `<div class="card"><div class="name">GitHub sync (automatic backup)</div>
+    <div class="meta" id="ghLast">Last backup: ${esc(ghLastText())}</div>
+    <div class="meta">Backup file: <b>${GH_FILE}</b>. Your token stays on this device.</div>
+    <label class="ghlabel">GitHub owner<input id="ghOwner" value="${esc(ghConfig.owner||'aminassafiri-dot')}" autocomplete="off"></label>
+    <label class="ghlabel">Backup repository<input id="ghRepo" value="${esc(ghConfig.repo||'app-backups')}" autocomplete="off"></label>
+    <label class="ghlabel">Personal access token<input id="ghToken" type="password" value="${esc(ghConfig.token||'')}" autocomplete="off"></label>
+    <label class="ghcheck"><input type="checkbox" id="ghAuto" ${ghConfig.auto?'checked':''}> Automatic backup after changes</label>
+    <div class="ghactions"><button class="btn sec" onclick="ghSaveSettings()">Save settings</button><button class="btn" onclick="githubBackup().catch(()=>{})">Back up now</button><button class="btn sec" onclick="githubRestore()">Restore</button></div>
+    <div class="meta" id="ghStatus" role="status"></div>
+  </div>`;
+}
+window.addEventListener('online',()=>{if(ghPending) scheduleGithubBackup();});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden && ghPending) scheduleGithubBackup();});
 
 let tab = 'home';
 
@@ -695,7 +776,7 @@ function viewStats() {
 
 function viewBackup() {
   const lb = S.meta.lastBackup ? new Date(S.meta.lastBackup).toLocaleString() : 'never';
-  return `<div class="card"><div class="name">Back up</div>
+  return `${githubPanel()}<div class="card"><div class="name">Back up</div>
       <div class="meta">Saves all programs, the log and any active workout to a JSON file. Last backup: ${lb}.</div>
       <button class="btn big" onclick="backup()">${ic('save')} Download backup</button>
       ${backupUrl ? `<div class="meta" style="margin-top:12px">Backup ready. ${storageMode === 'local' ? 'Click the link to save it, or right-click it and choose <b>Save link as</b>.' : 'Right-click the link and choose <b>Save link as</b>. Clicking it opens the backup in a new tab, where you can press Ctrl+S.'}</div>
