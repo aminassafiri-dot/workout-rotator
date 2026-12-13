@@ -166,7 +166,7 @@ button.tile{cursor:pointer}
 })();
 
 const KEY = 'workout-rotation-v1';
-const VERSION = 1;
+const VERSION = 2;
 
 /* ---------- flat icons (inline SVG) ---------- */
 const ICONS = {
@@ -582,7 +582,8 @@ const BUCKETS = [
   {k: 'Morning',   r: '5am–12pm', f: h => h >= 5 && h < 12},
   {k: 'Noon',      r: '12–3pm',   f: h => h >= 12 && h < 15},
   {k: 'Afternoon', r: '3–6pm',    f: h => h >= 15 && h < 18},
-  {k: 'Evening',   r: '6–9pm',    f: h => h >= 18 && h < 21},
+  {k: 'Twilight',  r: '6–7:30pm', f: h => h >= 18 && h < 19.5},
+  {k: 'Evening',   r: '7:30–9pm', f: h => h >= 19.5 && h < 21},
   {k: 'Night',     r: '9pm–5am',  f: h => h >= 21 || h < 5}
 ];
 
@@ -614,7 +615,7 @@ function fitWeekLabels() {
 let flt = {week: null, dow: null, tod: null};
 function setFlt(k, v) { flt[k] = flt[k] === v ? null : v; render(); }
 function clearFlt() { flt = {week: null, dow: null, tod: null}; render(); }
-const todIdx = at => BUCKETS.findIndex(b => b.f(new Date(at).getHours()));
+const todIdx = at => BUCKETS.findIndex(b => { const d = new Date(at); return !isNaN(d.getTime()) && b.f(d.getHours() + d.getMinutes() / 60); });
 const dowIdx = date => (parse(date).getDay() + 6) % 7;
 const DOW = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 const DOWFULL = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
