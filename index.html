@@ -173,7 +173,7 @@ button.tile{cursor:pointer}
 })();
 
 const KEY = 'workout-rotation-v1';
-const VERSION = 3;
+const VERSION = 4;
 
 /* ---------- flat icons (inline SVG) ---------- */
 const ICONS = {
@@ -669,12 +669,15 @@ function viewStats() {
     (flt.week === null || weekStart(e.date) === flt.week) &&
     (flt.dow === null || dowIdx(e.date) === flt.dow) &&
     (flt.tod === null || (e.at && todIdx(e.at) === flt.tod))
-  ).slice().sort((a,b) => (b.at || b.date || '').localeCompare(a.at || a.date || ''));
+  ).slice().sort((a,b) => {
+    const time = e => { const d = new Date(e.at || (e.date ? e.date + 'T00:00:00' : 0)); return Number.isFinite(d.getTime()) ? d.getTime() : 0; };
+    return time(b) - time(a);
+  });
   const historyHtml = history.length ? history.map(e => {
     const d = e.at ? new Date(e.at) : null;
     const valid = d && !isNaN(d.getTime());
-    const date = valid ? d.toLocaleDateString('en-AU', {day:'numeric',month:'short',year:'numeric'}) : (e.date || 'Unknown date');
-    const time = valid ? d.toLocaleTimeString('en-AU', {hour:'numeric',minute:'2-digit'}) : 'Time not recorded';
+    const date = valid ? `${d.getDate()}/${d.getMonth()+1}/${d.getFullYear()}` : (e.date || 'Unknown date');
+    const time = valid ? `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}` : 'Time not recorded';
     return `<div class="statslogrow"><span class="workout">${esc(e.name || 'Workout')}</span><span class="when">${esc(date)}<br>${esc(time)}</span></div>`;
   }).join('') : '<div class="note" style="padding:16px;text-align:center">No logged workouts match these filters.</div>';
 
